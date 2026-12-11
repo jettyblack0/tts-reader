@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -110,7 +110,7 @@ input[type=range]{accent-color:var(--acc);width:120px}
   <div class="msg" id="msg" role="status"></div>
   <label class="row" id="dayRow" hidden>어느 날부터 <select id="day" class="daysel"></select></label>
   <div class="script" id="script"></div>
-  <p class="ver">버전 2026-12-13</p>
+  <p class="ver">버전 2026-12-13b</p>
 </div>
 
 <div class="bar">
@@ -196,6 +196,43 @@ function setState(s){
   $('play').setAttribute('aria-label',s==='playing'?'일시정지':'읽기');
   $('stop').disabled=s==='idle';
   keepAwake(s==='playing');
+  keepAlive(s==='playing');
+  if('mediaSession' in navigator) navigator.mediaSession.playbackState=s==='playing'?'playing':(s==='paused'?'paused':'none');
+}
+// 앱을 내리거나 화면을 꺼도 계속 읽게: 아주 작은 소리를 반복 재생해서
+// 휴대폰이 "음악 재생 중인 앱"으로 알고 멈추지 않게 함
+let bgAudio=null;
+function quietWav(){
+  const rate=8000,n=rate*2,buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
+  const w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++) v.setInt16(44+i*2,Math.round((Math.random()-0.5)*6),true); // 들리지 않을 만큼 작은 소리
+  return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+}
+function keepAlive(on){
+  try{
+    if(on){
+      if(!bgAudio){
+        bgAudio=new Audio(quietWav());bgAudio.loop=true;
+        // 휴대폰이 이 소리를 멈추면(다른 소리와 겹칠 때 등) 다시 틀어 둠
+        bgAudio.addEventListener('pause',()=>{if(state==='playing')setTimeout(()=>{if(state==='playing')bgAudio.play().catch(()=>{})},400)});
+      }
+      bgAudio.play().catch(()=>{});
+      mediaInfo();
+    }else if(bgAudio){bgAudio.pause()}
+  }catch{}
+}
+// 알림창·잠금화면에 재생/일시정지/다음 버튼
+function mediaInfo(){
+  if(!('mediaSession' in navigator)) return;
+  try{navigator.mediaSession.metadata=new MediaMetadata({title:'읽어주기',artist:(sents[idx]&&speakable(sents[idx].t).slice(0,60))||'',artwork:[{src:'icon-512.png',sizes:'512x512',type:'image/png'}]})}catch{}
+}
+if('mediaSession' in navigator){
+  const ms=navigator.mediaSession,h=(a,f)=>{try{ms.setActionHandler(a,f)}catch{}};
+  h('play',()=>play());h('pause',()=>pause());h('stop',()=>stop());
+  h('nexttrack',()=>{if(idx<sents.length-1)play(idx+1)});
+  h('previoustrack',()=>play(Math.max(0,idx-1)));
 }
 // 읽는 동안 화면이 꺼지지 않게 (화면이 꺼지면 휴대폰이 읽기를 멈춤)
 let wake=null;
@@ -225,7 +262,7 @@ function speakNext(){
   if(idx>=sents.length){setState('idle');idx=0;prog();document.querySelectorAll('.s.on').forEach(e=>e.classList.remove('on'));msg('다 읽었어요.');return}
   const say=speakable(sents[idx].t);
   if(!say){idx++;return speakNext()} // 주소·이모티콘뿐인 문장은 건너뜀
-  mark();
+  mark();mediaInfo();
   const u=new SpeechSynthesisUtterance(say);
   const v=voices.find(v=>v.voiceURI===$('voice').value);
   if(v){u.voice=v;u.lang=v.lang}else u.lang='ko-KR';
