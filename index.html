@@ -30,6 +30,10 @@ h1{font:700 clamp(32px,6vw,44px)/1.05 "Gowun Batang",serif;margin:0 0 6px;text-w
 .tabs button{flex:1}
 button,select,input,textarea{font:inherit;color:inherit}
 button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--paper);cursor:pointer}
+.field{position:relative;flex:1 1 240px}
+.field input,.field textarea{padding-right:52px}
+.x{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;min-height:0;padding:0;border:0;background:transparent;font-size:20px;color:var(--mute)}
+.x.top{top:6px;transform:none}
 .daysel{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:0 10px;font-size:16px}
 .filebtn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--acc);color:var(--acc);font-weight:600;cursor:pointer;background:var(--paper)}
 button[aria-pressed=true],.pri{background:var(--acc);color:var(--accInk);border-color:var(--acc);font-weight:600}
@@ -71,7 +75,7 @@ input[type=range]{accent-color:var(--acc);width:120px}
   </div>
 
   <div id="pText">
-    <textarea id="txt" placeholder="읽을 글을 붙여 넣으세요."></textarea>
+    <div class="field"><textarea id="txt" placeholder="읽을 글을 붙여 넣으세요."></textarea><button type="button" class="x top" id="txtX" aria-label="글 지우기" hidden>✕</button></div>
     <div class="row" style="margin-top:8px">
       <label class="filebtn" for="file">파일 열기</label>
       <input type="file" id="file" accept=".txt,text/plain" hidden>
@@ -81,7 +85,7 @@ input[type=range]{accent-color:var(--acc);width:120px}
   </div>
   <div id="pLink" hidden>
     <form class="row" id="linkForm">
-      <input type="url" id="url" placeholder="https://..." required>
+      <div class="field"><input type="url" id="url" placeholder="https://..." required><button type="button" class="x" id="urlX" aria-label="링크 지우기" hidden>✕</button></div>
       <button class="pri" type="submit" id="fetchBtn">글 가져오기</button>
     </form>
     <p class="note">링크 본문은 무료 읽기 서비스(r.jina.ai)를 거쳐 가져와요. 로그인이 필요한 페이지나 일부 사이트는 안 될 수 있어요. 그럴 땐 본문을 복사해 텍스트 탭에 붙여 넣어 주세요.</p>
@@ -223,7 +227,14 @@ function stop(){cur=null;synth&&synth.cancel();setState('idle');idx=0;prog();doc
 
 $('play').onclick=()=>state==='playing'?pause():play();
 $('stop').onclick=stop;
-$('clear').onclick=()=>{$('txt').value='';loaded='';load('');store.set('draft','');msg('글을 지웠어요.')};
+function clearText(){$('txt').value='';loaded='';load('');store.set('draft','');$('dayRow').hidden=true;showX();msg('글을 지웠어요.')}
+$('clear').onclick=clearText;
+$('txtX').onclick=()=>{clearText();$('txt').focus()};
+$('urlX').onclick=()=>{$('url').value='';showX();msg('');$('url').focus()};
+// 칸에 글이 있을 때만 ✕ 보이기
+function showX(){$('txtX').hidden=!$('txt').value;$('urlX').hidden=!$('url').value}
+['txt','url'].forEach(k=>$(k).addEventListener('input',showX));
+setInterval(showX,500); // 앱이 칸을 채운 경우(공유·링크 가져오기)도 반영
 $('script').onclick=e=>{const s=e.target.closest('.s');if(s){cur=null;play(+s.dataset.i)}};
 
 // 텍스트 입력이 바뀌면 대본 미리 보기
