@@ -39,6 +39,7 @@ button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--
 .step span{min-width:2.4em;text-align:center;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
 .ocrbar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:12px}
 .ocrbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+.ver{font-size:13px;color:var(--mute);text-align:center;margin:24px 0 0}
 .daysel{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:0 10px;font-size:16px}
 .filebtn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--btn);color:var(--btnInk);font-weight:600;cursor:pointer;background:var(--btn)}
 button[aria-pressed=true],.pri{background:var(--btn);color:var(--btnInk);border-color:var(--btn);font-weight:600}
@@ -109,6 +110,7 @@ input[type=range]{accent-color:var(--acc);width:120px}
   <div class="msg" id="msg" role="status"></div>
   <label class="row" id="dayRow" hidden>어느 날부터 <select id="day" class="daysel"></select></label>
   <div class="script" id="script"></div>
+  <p class="ver">버전 2026-12-13</p>
 </div>
 
 <div class="bar">
@@ -209,7 +211,8 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 // 소리로 읽을 글만 남기기: http 주소, 이모지, ^^·ㅠㅠ 같은 글자 이모티콘 빼기 (화면 글은 그대로)
 function speakable(t){
   return t
-    .replace(/^@[\w.]+:\s*/,'') // 스레드 아이디
+    // 스레드 아이디: "@아이디:" 또는 영어 소문자·숫자·_·.로만 된 "아이디:" (카톡의 한글 이름은 그대로 읽음)
+    .replace(/^@?[a-z0-9._]{2,30}:\s+/,'')
     .replace(/https?:\/\/\S+|\bwww\.\S+/gi,' ')
     .replace(/\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}️‍⃣]/gu,'')
     .replace(/\^[_\-~.oO]?\^+|[ㅠㅜ]{2,}|(^|\s)[:;][-']?[)(DPpO](?=\s|$)/g,' ')
