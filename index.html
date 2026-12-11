@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>읽어주는 앱</title>
+<meta name="claude:search" content="글을 붙여 넣거나 링크를 넣으면 소리 내어 읽어 주는 앱. 다른 앱이나 브라우저의 공유 버튼으로 보낸 페이지도 읽는다. 읽는 문장에 형광펜이 따라가는 낭독 대본 모양이다.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f5c5c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="읽어주기">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -212,8 +219,8 @@ function clean(md){
     .replace(/\n{3,}/g,'\n\n')
     .split('\n').filter(l=>l.trim().length>1||l.trim()==='').join('\n').trim();
 }
-$('linkForm').addEventListener('submit',async e=>{
-  e.preventDefault();
+$('linkForm').addEventListener('submit',e=>{e.preventDefault();fetchLink()});
+async function fetchLink(){
   const u=$('url').value.trim();
   if(!/^https?:\/\//i.test(u)){msg('https:// 로 시작하는 주소를 넣어 주세요.',true);return}
   $('fetchBtn').disabled=true;msg('글을 가져오는 중이에요…');
@@ -224,10 +231,10 @@ $('linkForm').addEventListener('submit',async e=>{
     if(t.length<20) throw new Error('본문이 거의 없어요');
     $('txt').value=t;store.set('draft',t);loaded=t;
     const n=load(t);tab(false);
-    msg('가져왔어요. 문장 '+n+'개. ▶를 누르면 읽어요.');
+    msg('가져왔어요. 문장 '+n+'개. 아래 ▶를 누르면 읽어요.');
   }catch(err){msg('글을 가져오지 못했어요 ('+err.message+'). 본문을 복사해 텍스트 탭에 붙여 넣어 주세요.',true)}
   finally{$('fetchBtn').disabled=false}
-});
+}
 
 // 목소리 목록: 한국어 먼저
 function fillVoices(){
@@ -262,9 +269,24 @@ document.addEventListener('keydown',e=>{
 // 크롬은 15초 넘게 말하면 멈추는 버그가 있어 주기적으로 깨움
 setInterval(()=>{if(state==='playing'&&synth.speaking&&!synth.paused){synth.pause();synth.resume()}},10000);
 
-// 이전에 쓰던 글 복원
-const draft=store.get('draft','');
-if(draft){$('txt').value=draft;loaded=draft.trim();load(loaded)}
+// 공유로 들어온 것 처리: ?url= / ?text= / ?title= (다른 앱의 공유 버튼, 아이폰 단축어)
+const q=new URLSearchParams(location.search);
+const sharedText=(q.get('text')||'').trim();
+const sharedUrl=(q.get('url')||'').trim()||(sharedText.match(/https?:\/\/\S+/)||[''])[0];
+if(location.search) history.replaceState(null,'',location.pathname); // 새로고침해도 다시 가져오지 않게
+if(sharedUrl){
+  tab(true);$('url').value=sharedUrl;fetchLink();
+}else if(sharedText){
+  $('txt').value=sharedText;loaded=sharedText;load(sharedText);store.set('draft',sharedText);
+  msg('받은 글이에요. 아래 ▶를 누르면 읽어요.');
+}else{
+  // 이전에 쓰던 글 복원
+  const draft=store.get('draft','');
+  if(draft){$('txt').value=draft;loaded=draft.trim();load(loaded)}
+}
+
+// 설치형 앱(홈 화면) 준비
+if('serviceWorker' in navigator && location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
 </script>
 </body>
