@@ -22,7 +22,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip;padding-bottom:120px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip;padding-bottom:220px}
 .wrap{max-width:820px;margin:0 auto;padding:clamp(20px,4vw,48px) max(5vw,16px)}
 h1{font:700 clamp(32px,6vw,44px)/1.05 "Gowun Batang",serif;margin:0 0 6px;text-wrap:balance}
 .sub{color:var(--mute);margin:0 0 24px}
@@ -51,7 +51,7 @@ textarea{min-height:180px;resize:vertical;font-family:"Gowun Batang",serif;font-
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
 .msg{min-height:1.6em;margin:10px 0;font-size:14px;color:var(--acc)}
 .msg.err{color:light-dark(#b3261e,#ff8a80)}
-.script{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,4vw,36px);font:17px/1.9 "Gowun Batang",serif;margin-top:18px;max-height:60vh;overflow:auto}
+.script{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,4vw,36px);font:17px/1.9 "Gowun Batang",serif;margin-top:18px}
 .script:empty::before{content:"여기에 읽을 글이 나타나요. 문장을 누르면 거기서부터 읽어요.";color:var(--mute)}
 .script p{margin:0 0 1em}
 .s{cursor:pointer;border-radius:4px;transition:background .25s}
@@ -177,7 +177,14 @@ function prog(){$('prog').style.width=sents.length?(idx/sents.length*100)+'%':'0
 function mark(){
   document.querySelectorAll('.s.on').forEach(e=>e.classList.remove('on'));
   const el=document.querySelector('.s[data-i="'+idx+'"]');
-  if(el){el.classList.add('on');el.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
+  if(el){
+    el.classList.add('on');
+    // 읽는 문장이 화면 위쪽 1/3쯤 오게 페이지를 따라 내림 (아래 재생 막대에 가리지 않게)
+    const r=el.getBoundingClientRect(),barH=document.querySelector('.bar').offsetHeight;
+    if(r.top<70||r.bottom>innerHeight-barH-30){
+      window.scrollTo({top:scrollY+r.top-innerHeight*0.3,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+    }
+  }
   prog();
 }
 
@@ -202,6 +209,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 // 소리로 읽을 글만 남기기: http 주소, 이모지, ^^·ㅠㅠ 같은 글자 이모티콘 빼기 (화면 글은 그대로)
 function speakable(t){
   return t
+    .replace(/^@[\w.]+:\s*/,'') // 스레드 아이디
     .replace(/https?:\/\/\S+|\bwww\.\S+/gi,' ')
     .replace(/\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}️‍⃣]/gu,'')
     .replace(/\^[_\-~.oO]?\^+|[ㅠㅜ]{2,}|(^|\s)[:;][-']?[)(DPpO](?=\s|$)/g,' ')
@@ -310,7 +318,8 @@ function threads(md,isPost){
   }
   let prev='';
   const kept=posts.filter(p=>p.t.length);
-  const out=kept.map(p=>{const s=(p.who!==prev?p.who+': ':'')+p.t.join(' ');prev=p.who;return s});
+  // 아이디는 "@아이디:"로 화면에만 보이고, 소리로는 안 읽음(speakable에서 뺌)
+  const out=kept.map(p=>{const s=(p.who!==prev?'@'+p.who+': ':'')+p.t.join(' ');prev=p.who;return s});
   if(!out.length) return '';
   // 게시물 한 개 페이지면: 본문 다음부터는 댓글
   if(isPost&&out.length>1) out.splice(1,0,'댓글 '+(out.length-1)+'개예요.');
