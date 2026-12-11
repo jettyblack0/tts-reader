@@ -1,4 +1,5 @@
 # 안드로이드 설치 파일(APK)을 깃허브가 대신 만들어 "Releases"에 올림
+# 다운로드: https://github.com/jettyblack0/tts-reader/releases/latest/download/reader.apk
 name: Android APK
 
 on:
