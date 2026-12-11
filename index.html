@@ -231,6 +231,33 @@ function clean(md){
     .split('\n').filter(l=>l.trim().length>1||l.trim()==='').join('\n').trim();
 }
 $('linkForm').addEventListener('submit',e=>{e.preventDefault();fetchLink()});
+// 스레드 페이지 정리: 메뉴·숫자(좋아요 수)·영상 안내 같은 화면 글자는 빼고 "작성자: 글"로
+function threads(md){
+  const title=(md.match(/^Title:\s*(.+?)\s*\(@/m)||[])[1]||'';
+  let body=md.split(/Markdown Content:/)[1]||md;
+  body=body.replace(/!\[[^\]]*\]\([^)]*\)/g,'').replace(/\]\([^)]*\)/g,']');
+  const DATE=/^\[?(\d+\s*(s|m|h|d|w|초|분|시간|일|주)|\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}[-.]\s?\d{1,2}[-.]\s?\d{1,2}\.?)\]?$/i;
+  const USER=/^\[@?([A-Za-z0-9._]{2,30})\]$/;
+  const NUM=/^[\d.,]+\s*[KMB천만]?$/i;
+  const JUNK=/^(Sorry, we're having trouble playing this video\.?|Learn more|Translate|See translation|번역 보기|Something went wrong|Retry|Follow|Mention|More|Author|작성자|팔로우|더 보기)$/i;
+  const posts=[];let users=[],cur=null;
+  for(let l of body.split('\n')){
+    l=l.trim();if(!l) continue;
+    if(/^Log in to see more|^Log in or sign up|로그인하여|로그인 또는 가입/i.test(l)) break;
+    if(l==='[]'){users=[];continue}
+    if(DATE.test(l)&&users.length){cur={who:users[0],t:[]};posts.push(cur);users=[];continue}
+    const m=l.match(USER);if(m){users.push(m[1]);continue}
+    if(/^\[.*\]$/.test(l)||NUM.test(l)||JUNK.test(l)||/^#/.test(l)) continue;
+    users=[];
+    if(!cur) continue;
+    const s=l.replace(/\[([^\]]*)\]/g,(a,x)=>/\.(com|net|org|kr|io|ly|me)\b|…$/.test(x)?'':x).replace(/@([\w.]+)/g,'$1').replace(/\s+/g,' ').trim();
+    if(s) cur.t.push(s);
+  }
+  let prev='';
+  const out=posts.filter(p=>p.t.length).map(p=>{const s=(p.who!==prev?p.who+': ':'')+p.t.join(' ');prev=p.who;return s});
+  if(!out.length) return '';
+  return (title?title+' 님의 스레드\n\n':'')+out.join('\n\n');
+}
 async function fetchLink(){
   const u=$('url').value.trim();
   if(!/^https?:\/\//i.test(u)){msg('https:// 로 시작하는 주소를 넣어 주세요.',true);return}
@@ -238,7 +265,10 @@ async function fetchLink(){
   try{
     const r=await fetch('https://r.jina.ai/'+u,{headers:{Accept:'text/plain'}});
     if(!r.ok) throw new Error('응답 '+r.status);
-    const t=clean(await r.text());
+    const raw=await r.text();
+    let t='';
+    if(/(^|\.)threads\.(com|net)$/i.test(new URL(u).hostname)) t=threads(raw); // 스레드는 "작성자: 글"만
+    if(t.length<20) t=clean(raw);
     if(t.length<20) throw new Error('본문이 거의 없어요');
     $('txt').value=t;store.set('draft',t);loaded=t;
     const n=load(t);tab(false);
