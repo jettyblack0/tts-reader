@@ -110,7 +110,7 @@ input[type=range]{accent-color:var(--acc);width:120px}
   <div class="msg" id="msg" role="status"></div>
   <label class="row" id="dayRow" hidden>어느 날부터 <select id="day" class="daysel"></select></label>
   <div class="script" id="script"></div>
-  <p class="ver">버전 2026-12-13c</p>
+  <p class="ver">버전 2026-12-13d</p>
 </div>
 
 <div class="bar">
@@ -258,7 +258,8 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 function speakable(t){
   return t
     // 스레드 아이디: "@아이디:" 또는 영어 소문자·숫자·_·.로만 된 "아이디:" (카톡의 한글 이름은 그대로 읽음)
-    .replace(/^@?[a-z0-9._]{2,30}:\s+/,'')
+    .replace(/^@?[a-z0-9._]{2,30}(\s*[·•]?\s*(Author|작성자))?:\s+/,'')
+    .replace(/^(Author|작성자)\b[\s:·•]*/,'') // 스레드 "작성자" 표시
     .replace(/https?:\/\/\S+|\bwww\.\S+/gi,' ')
     .replace(/\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}️‍⃣]/gu,'')
     .replace(/\^[_\-~.oO]?\^+|[ㅠㅜ]{2,}|(^|\s)[:;][-']?[)(DPpO](?=\s|$)/g,' ')
@@ -362,7 +363,7 @@ function threads(md,isPost){
   let body=md.split(/Markdown Content:/)[1]||md;
   body=body.replace(/!\[[^\]]*\]\([^)]*\)/g,'').replace(/\]\([^)]*\)/g,']');
   const DATE=/^\[?(\d+\s*(s|m|h|d|w|초|분|시간|일|주)|\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}[-.]\s?\d{1,2}[-.]\s?\d{1,2}\.?)\]?$/i;
-  const USER=/^\[@?([A-Za-z0-9._]{2,30})\]$/;
+  const USER=/^\[@?([A-Za-z0-9._]{2,30})\]\s*[·•]?\s*(\[?(Author|작성자)\]?)?$/;
   const NUM=/^[\d.,]+\s*[KMB천만]?$/i;
   const JUNK=/^(Sorry, we're having trouble playing this video\.?|Learn more|Translate|See translation|번역 보기|Something went wrong|Retry|Follow|Mention|More|Author|작성자|팔로우|더 보기)$/i;
   const posts=[];let users=[],cur=null;
@@ -376,7 +377,7 @@ function threads(md,isPost){
     if(/^\[.*\]$/.test(l)||NUM.test(l)||JUNK.test(l)||/^#/.test(l)) continue;
     users=[];
     if(!cur) continue;
-    const s=l.replace(/\[([^\]]*)\]/g,(a,x)=>/\.(com|net|org|kr|io|ly|me)\b|…$/.test(x)?'':x).replace(/@([\w.]+)/g,'$1').replace(/\s+/g,' ').trim();
+    const s=l.replace(/\[([^\]]*)\]/g,(a,x)=>/\.(com|net|org|kr|io|ly|me)\b|…$/.test(x)?'':x).replace(/@([\w.]+)/g,'$1').replace(/^(Author|작성자)\b[\s:·•]*/,'').replace(/\s+/g,' ').trim();
     if(s) cur.t.push(s);
   }
   let prev='';
