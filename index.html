@@ -18,7 +18,7 @@
    PICTURE: 대본 자체가 그림. 읽는 문장이 형광펜으로 따라감.
    COLOUR and TYPE: 종이 흰색, 먹색 글씨, 형광 노랑 하이라이트, 짙은 청록 버튼. Gowun Batang 본문 + Plex Sans KR 조작부.
    LAYOUT: 위에 입력(텍스트/링크 탭), 가운데 대본, 아래 고정 재생 막대. */
-:root{color-scheme:light dark;--bg:light-dark(#fbfaf6,#14171a);--paper:light-dark(#ffffff,#1c2024);--ink:light-dark(#1d1f22,#e9e7e1);--mute:light-dark(#6b6d70,#9aa0a6);--line:light-dark(#e4e1d8,#2e343a);--acc:light-dark(#0f5c5c,#5fc4c0);--accInk:light-dark(#fff,#0b1416);--hl:light-dark(#fff07a,#6b5f12)}
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf6,#14171a);--paper:light-dark(#ffffff,#1c2024);--ink:light-dark(#1d1f22,#e9e7e1);--mute:light-dark(#6b6d70,#9aa0a6);--line:light-dark(#e4e1d8,#2e343a);--acc:light-dark(#0f5c5c,#5fc4c0);--accInk:light-dark(#fff,#0b1416);--btn:#CEF95A;--btnInk:#1d2a05;--hl:light-dark(#fff07a,#6b5f12)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -35,8 +35,8 @@ button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--
 .x{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;min-height:0;padding:0;border:0;background:transparent;font-size:20px;color:var(--mute)}
 .x.top{top:6px;transform:none}
 .daysel{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:0 10px;font-size:16px}
-.filebtn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--acc);color:var(--acc);font-weight:600;cursor:pointer;background:var(--paper)}
-button[aria-pressed=true],.pri{background:var(--acc);color:var(--accInk);border-color:var(--acc);font-weight:600}
+.filebtn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--btn);color:var(--btnInk);font-weight:600;cursor:pointer;background:var(--btn)}
+button[aria-pressed=true],.pri{background:var(--btn);color:var(--btnInk);border-color:var(--btn);font-weight:600}
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 textarea,input[type=url]{width:100%;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:14px}
