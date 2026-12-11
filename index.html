@@ -110,7 +110,7 @@ input[type=range]{accent-color:var(--acc);width:120px}
   <div class="msg" id="msg" role="status"></div>
   <label class="row" id="dayRow" hidden>어느 날부터 <select id="day" class="daysel"></select></label>
   <div class="script" id="script"></div>
-  <p class="ver">버전 2026-12-13b</p>
+  <p class="ver">버전 2026-12-13c</p>
 </div>
 
 <div class="bar">
@@ -140,7 +140,15 @@ function tab(w){
   if(w===true)w='link';if(w===false)w='text';
   [['text','tText','pText'],['link','tLink','pLink'],['photo','tPhoto','pPhoto']].forEach(([k,b,p])=>{$(b).setAttribute('aria-pressed',k===w);$(p).hidden=k!==w});
 }
-$('tText').onclick=()=>tab('text');$('tLink').onclick=()=>tab('link');$('tPhoto').onclick=()=>tab('photo');
+$('tText').onclick=()=>tab('text');$('tPhoto').onclick=()=>tab('photo');
+// 링크 탭을 누르면 방금 복사한 링크를 주소 칸에 바로 넣어 줌
+$('tLink').onclick=async()=>{
+  tab('link');
+  let c='';
+  try{c=window.AndroidTTS&&AndroidTTS.clipboard?AndroidTTS.clipboard():await navigator.clipboard.readText()}catch{}
+  const u=((c||'').match(/https?:\/\/\S+/)||[''])[0];
+  if(u&&u!==$('url').value){$('url').value=u;showX();msg('복사한 링크를 넣었어요. "글 가져오기"를 누르세요.')}
+};
 
 // 문장 나누기: 문단 → 문장(. ? ! 。 다음 공백 기준), 너무 긴 문장은 쉼표에서 자름
 function split(text){
@@ -195,6 +203,7 @@ function setState(s){
   $('play').textContent=s==='playing'?'❚❚':'▶';
   $('play').setAttribute('aria-label',s==='playing'?'일시정지':'읽기');
   $('stop').disabled=s==='idle';
+  if(window.AndroidTTS) return; // 안드로이드 앱에서는 앱이 알아서 화면·알림을 처리
   keepAwake(s==='playing');
   keepAlive(s==='playing');
   if('mediaSession' in navigator) navigator.mediaSession.playbackState=s==='playing'?'playing':(s==='paused'?'paused':'none');
@@ -286,12 +295,26 @@ setInterval(()=>{
   if(cur) cur.quiet=quiet;
 },700);
 
+// 안드로이드 앱 안에서 열렸으면 휴대폰 자체 음성 엔진으로 읽음 (화면을 꺼도 계속 읽음)
+const NATIVE=window.AndroidTTS||null;
+let nativeMap=[];
+function nativePlay(){
+  const list=[];nativeMap=[];
+  for(let i=idx;i<sents.length;i++){const s=speakable(sents[i].t);if(s){list.push(s);nativeMap.push(i)}}
+  if(!list.length){window.onNativeDone();return}
+  setState('playing');mark();
+  NATIVE.speak(JSON.stringify(list),+$('rate').value,+$('pitch').value,$('voice').value||'');
+}
+window.onNativeLine=k=>{if(nativeMap[k]!=null&&state==='playing'){idx=nativeMap[k];mark()}};
+window.onNativeDone=()=>{if(state!=='playing')return;setState('idle');idx=0;prog();document.querySelectorAll('.s.on').forEach(e=>e.classList.remove('on'));msg('다 읽었어요.')};
+
 function play(from){
-  if(!synth){msg('이 브라우저는 음성 읽기를 지원하지 않아요. 크롬이나 엣지를 써 주세요.',true);return}
+  if(!synth&&!NATIVE){msg('이 브라우저는 음성 읽기를 지원하지 않아요. 크롬이나 엣지를 써 주세요.',true);return}
   if(!$('pText').hidden){const t=$('txt').value.trim();if(!t){msg('읽을 글을 먼저 넣어 주세요.',true);return}if(t!==loaded){loaded=t;load(t)}}
   if(!sents.length){msg('읽을 글이 없어요.',true);return}
   msg('');
   if(from!=null) idx=from;
+  if(NATIVE){nativePlay();return}
   cur=null;synth.cancel();setState('playing');
   // 멈춤 직후 바로 말하면 휴대폰이 새 문장까지 끊는 경우가 있어 잠깐 쉬고 시작
   setTimeout(speakNext,isAndroid?250:0);
@@ -300,8 +323,8 @@ let loaded='';
 const isAndroid=/Android/i.test(navigator.userAgent);
 
 // 일시정지: 휴대폰에서는 "잠깐 멈춤"이 제대로 안 돼서, 멈췄다가 그 문장부터 다시 읽음
-function pause(){cur=null;synth.cancel();setState('paused')}
-function stop(){cur=null;synth&&synth.cancel();setState('idle');idx=0;prog();document.querySelectorAll('.s.on').forEach(e=>e.classList.remove('on'))}
+function pause(){cur=null;if(NATIVE)NATIVE.stop();else synth.cancel();setState('paused')}
+function stop(){cur=null;if(NATIVE)NATIVE.stop();else synth&&synth.cancel();setState('idle');idx=0;prog();document.querySelectorAll('.s.on').forEach(e=>e.classList.remove('on'))}
 
 $('play').onclick=()=>state==='playing'?pause():play();
 $('stop').onclick=stop;
@@ -401,7 +424,17 @@ function fillVoices(){
   else if(ko.length) sel.value=(ko.find(v=>/natural|online/i.test(v.name))||ko[0]).voiceURI;
   if(!ko.length) msg('이 기기에 한국어 목소리가 없어요. 다른 언어 목소리로 읽으면 어색할 수 있어요.',true);
 }
-if(synth){fillVoices();synth.onvoiceschanged=fillVoices}
+// 안드로이드 앱: 휴대폰에 깔린 한국어 목소리 전부 (구글·삼성 음성 엔진의 여러 목소리)
+function fillNativeVoices(tries){
+  let list=[];try{list=JSON.parse(NATIVE.voices())}catch{}
+  if(!list.length){if(tries<20)setTimeout(()=>fillNativeVoices(tries+1),500);return}
+  const sel=$('voice');sel.textContent='';
+  list.forEach((v,i)=>{const o=document.createElement('option');o.value=v.name;o.textContent='한국어 목소리 '+(i+1)+(v.network?' (온라인)':'');sel.appendChild(o)});
+  const saved=store.get('voice','');
+  if(saved&&list.some(v=>v.name===saved)) sel.value=saved;
+}
+if(NATIVE) fillNativeVoices(0);
+else if(synth){fillVoices();synth.onvoiceschanged=fillVoices}
 $('voice').onchange=()=>{store.set('voice',$('voice').value);if(state==='playing')play(idx)};
 
 // 속도·높낮이
@@ -576,6 +609,11 @@ async function takeShared(){
     }catch{}
   }
   if(location.search) history.replaceState(null,'',location.pathname); // 새로고침해도 다시 가져오지 않게
+  return handleShared(d);
+}
+// 공유받은 것(글·주소·카톡 파일·사진) 처리 — 웹 공유와 안드로이드 앱 공유가 같이 씀
+async function handleShared(d){
+  if(d.image){try{readPhotos([await (await fetch(d.image)).blob()]);return true}catch{msg('사진을 열지 못했어요.',true);return false}}
   if(d.fileText) return takeText(d.fileText);
   const text=(d.text||'').trim();
   const url=(d.url||'').trim()||(text.match(/https?:\/\/\S+/)||[''])[0];
@@ -584,6 +622,8 @@ async function takeShared(){
   if(url){tab(true);$('url').value=url;fetchLink();return true}
   return false;
 }
+// 안드로이드 앱이 공유받은 걸 넘겨줄 때 부르는 함수
+window.takeNative=d=>{stop();handleShared(d||{})};
 takeShared().then(got=>{
   if(got) return;
   // 이전에 쓰던 글 복원

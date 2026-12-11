@@ -1,0 +1,61 @@
+# 안드로이드 설치 파일(APK)을 깃허브가 대신 만들어 "Releases"에 올림
+name: Android APK
+
+on:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      # 서명 키는 저장소 비밀값(Settings → Secrets)에서만 꺼냄
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::warning::서명 키 비밀값이 없어 시험용 키로 만듭니다 (나중에 업데이트 설치가 안 될 수 있음)"
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/reader-key.p12"
+          ALIAS=$(keytool -list -v -keystore "$RUNNER_TEMP/reader-key.p12" -storetype pkcs12 -storepass "$KEYSTORE_PASSWORD" | grep -m1 'Alias name' | sed 's/Alias name: //')
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/reader-key.p12" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: gradle -p android assembleRelease --no-daemon
+
+      - name: Rename
+        run: cp android/app/build/outputs/apk/release/app-release.apk reader.apk
+
+      # 진짜 서명 키로 만든 것만 올림 (시험용 키로 만든 걸 설치하면 나중에 업데이트가 안 됨)
+      - uses: softprops/action-gh-release@v2
+        if: env.KEYSTORE_FILE != ''
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: 읽어주기 앱 ${{ github.run_number }}
+          body: 휴대폰에서 아래 reader.apk 를 눌러 받아 설치하세요.
+          files: reader.apk
+          make_latest: true
