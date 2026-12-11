@@ -34,6 +34,11 @@ button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--
 .field input,.field textarea{padding-right:52px}
 .x{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;min-height:0;padding:0;border:0;background:transparent;font-size:20px;color:var(--mute)}
 .x.top{top:6px;transform:none}
+.step{display:flex;align-items:center;gap:4px}
+.step button{width:40px;height:40px;min-height:0;padding:0;border-radius:50%;font-size:20px;line-height:1;background:var(--btn);color:var(--btnInk);border-color:var(--btn)}
+.step span{min-width:2.4em;text-align:center;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+.ocrbar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:12px}
+.ocrbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
 .daysel{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:0 10px;font-size:16px}
 .filebtn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--btn);color:var(--btnInk);font-weight:600;cursor:pointer;background:var(--btn)}
 button[aria-pressed=true],.pri{background:var(--btn);color:var(--btnInk);border-color:var(--btn);font-weight:600}
@@ -67,11 +72,12 @@ input[type=range]{accent-color:var(--acc);width:120px}
 <body>
 <div class="wrap">
   <h1>읽어주는 앱</h1>
-  <p class="sub">글을 붙여 넣거나 링크를 넣으면 소리 내어 읽어 드려요.</p>
+  <p class="sub">글, 링크, 캡처 사진을 넣으면 소리 내어 읽어 드려요.</p>
 
   <div class="tabs" role="tablist">
     <button id="tText" aria-pressed="true">텍스트</button>
     <button id="tLink" aria-pressed="false">링크</button>
+    <button id="tPhoto" aria-pressed="false">사진</button>
   </div>
 
   <div id="pText">
@@ -90,6 +96,15 @@ input[type=range]{accent-color:var(--acc);width:120px}
     </form>
     <p class="note">링크 본문은 무료 읽기 서비스(r.jina.ai)를 거쳐 가져와요. 로그인이 필요한 페이지나 일부 사이트는 안 될 수 있어요. 그럴 땐 본문을 복사해 텍스트 탭에 붙여 넣어 주세요.</p>
   </div>
+  <div id="pPhoto" hidden>
+    <div class="row">
+      <label class="filebtn" for="photo">사진 고르기</label>
+      <input type="file" id="photo" accept="image/*" multiple hidden>
+      <button type="button" id="ocrStop" hidden>그만하기</button>
+    </div>
+    <div class="ocrbar" id="ocrBar" hidden><i id="ocrFill"></i></div>
+    <p class="note">길게 캡처한 사진도 돼요. 여러 장을 고르면 고른 순서대로 이어서 읽어요. 사진 속 글자는 이 휴대폰 안에서만 읽어요. 처음 한 번은 글자 읽기 자료(약 9MB)를 받느라 조금 오래 걸려요.</p>
+  </div>
 
   <div class="msg" id="msg" role="status"></div>
   <label class="row" id="dayRow" hidden>어느 날부터 <select id="day" class="daysel"></select></label>
@@ -101,8 +116,8 @@ input[type=range]{accent-color:var(--acc);width:120px}
     <button class="play pri" id="play" aria-label="읽기">▶</button>
     <button id="stop" aria-label="정지" disabled>■ 정지</button>
     <label class="ctl">목소리<select id="voice"></select></label>
-    <label class="ctl">속도 <span id="rateV">1.0</span><input type="range" id="rate" min="0.5" max="2" step="0.1" value="1"></label>
-    <label class="ctl">높낮이 <span id="pitchV">1.0</span><input type="range" id="pitch" min="0.5" max="1.5" step="0.1" value="1"></label>
+    <div class="ctl">속도<div class="step"><button type="button" data-k="rate" data-d="-1" aria-label="속도 느리게">−</button><span id="rateV">1.0</span><button type="button" data-k="rate" data-d="1" aria-label="속도 빠르게">+</button></div><input type="range" id="rate" min="0.5" max="2" step="0.1" value="1" hidden></div>
+    <div class="ctl">높낮이<div class="step"><button type="button" data-k="pitch" data-d="-1" aria-label="목소리 낮게">−</button><span id="pitchV">1.0</span><button type="button" data-k="pitch" data-d="1" aria-label="목소리 높게">+</button></div><input type="range" id="pitch" min="0.5" max="1.5" step="0.1" value="1" hidden></div>
     <div class="prog"><i id="prog"></i></div>
   </div>
 </div>
@@ -118,8 +133,12 @@ let sents=[],idx=0,state='idle',voices=[];
 function msg(t,err){$('msg').textContent=t;$('msg').className='msg'+(err?' err':'')}
 
 // 탭
-function tab(link){$('tLink').setAttribute('aria-pressed',link);$('tText').setAttribute('aria-pressed',!link);$('pLink').hidden=!link;$('pText').hidden=link}
-$('tText').onclick=()=>tab(false);$('tLink').onclick=()=>tab(true);
+// 탭: 'text' | 'link' | 'photo' (예전 코드의 true=링크, false=텍스트도 받음)
+function tab(w){
+  if(w===true)w='link';if(w===false)w='text';
+  [['text','tText','pText'],['link','tLink','pLink'],['photo','tPhoto','pPhoto']].forEach(([k,b,p])=>{$(b).setAttribute('aria-pressed',k===w);$(p).hidden=k!==w});
+}
+$('tText').onclick=()=>tab('text');$('tLink').onclick=()=>tab('link');$('tPhoto').onclick=()=>tab('photo');
 
 // 문장 나누기: 문단 → 문장(. ? ! 。 다음 공백 기준), 너무 긴 문장은 쉼표에서 자름
 function split(text){
@@ -167,7 +186,18 @@ function setState(s){
   $('play').textContent=s==='playing'?'❚❚':'▶';
   $('play').setAttribute('aria-label',s==='playing'?'일시정지':'읽기');
   $('stop').disabled=s==='idle';
+  keepAwake(s==='playing');
 }
+// 읽는 동안 화면이 꺼지지 않게 (화면이 꺼지면 휴대폰이 읽기를 멈춤)
+let wake=null;
+async function keepAwake(on){
+  try{
+    if(on&&!wake&&'wakeLock' in navigator){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null})}
+    else if(!on&&wake){await wake.release();wake=null}
+  }catch{}
+}
+// 다른 앱 갔다 돌아오면 다시 켜 두기
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&state==='playing')keepAwake(true)});
 
 // 소리로 읽을 글만 남기기: http 주소, 이모지, ^^·ㅠㅠ 같은 글자 이모티콘 빼기 (화면 글은 그대로)
 function speakable(t){
@@ -331,6 +361,14 @@ $('voice').onchange=()=>{store.set('voice',$('voice').value);if(state==='playing
   el.oninput=()=>{$(k+'V').textContent=(+el.value).toFixed(1);store.set(k,el.value)};
   el.onchange=()=>{if(state==='playing')play(idx)};
 });
+// − / + 버튼: 0.1씩. 읽는 중이면 잠깐 뒤 지금 문장부터 새 속도로 다시
+let stepT;
+document.querySelectorAll('.step button').forEach(b=>b.onclick=()=>{
+  const el=$(b.dataset.k);
+  const v=Math.min(+el.max,Math.max(+el.min,Math.round((+el.value+0.1*b.dataset.d)*10)/10));
+  el.value=v;el.oninput();
+  clearTimeout(stepT);stepT=setTimeout(el.onchange,500);
+});
 
 // 단축키: 스페이스(입력창 밖) 재생/일시정지, Esc 정지
 document.addEventListener('keydown',e=>{
@@ -408,12 +446,85 @@ $('file').addEventListener('change',async()=>{
   $('file').value='';
 });
 
+// ── 사진 속 글자 읽기 (휴대폰 안에서 처리, Tesseract.js) ──
+let ocrWorker=null,ocrOnProgress=null,ocrCancel=false,ocrBusy=false;
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('글자 읽기 도구를 받지 못했어요'));document.head.appendChild(s)})}
+async function getWorker(){
+  if(!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  if(!ocrWorker) ocrWorker=await Tesseract.createWorker('kor+eng',1,{logger:m=>ocrOnProgress&&ocrOnProgress(m)});
+  return ocrWorker;
+}
+// 긴 사진은 글자 줄 사이 빈 곳에서 잘라 여러 조각으로 읽음
+async function cutImage(blob){
+  const bmp=await createImageBitmap(blob);
+  const s=bmp.width<800?2:(bmp.width>1600?1600/bmp.width:1);
+  const W=Math.round(bmp.width*s),H=Math.round(bmp.height*s);
+  const step=Math.round(1500*W/1080),win=Math.round(300*W/1080);
+  const cuts=[0];let y=0;
+  const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+  while(H-y>step*1.3){
+    const top=y+step-win;cv.width=W;cv.height=win;
+    cx.drawImage(bmp,0,top/s,bmp.width,win/s,0,0,W,win);
+    const d=cx.getImageData(0,0,W,win).data;let best=win-1,bestR=1e9;
+    for(let r=win-1;r>=0;r--){ // 아래쪽부터: 가장 고른(빈) 줄 찾기
+      let lo=255,hi=0;
+      for(let x=0;x<W;x+=4){const i=(r*W+x)*4,v=(d[i]*3+d[i+1]*6+d[i+2])/10;if(v<lo)lo=v;if(v>hi)hi=v}
+      if(hi-lo<bestR){bestR=hi-lo;best=r;if(bestR<6)break}
+    }
+    y=top+best;cuts.push(y);
+  }
+  cuts.push(H);
+  return {n:cuts.length-1,piece(i){const h=cuts[i+1]-cuts[i],c=document.createElement('canvas');c.width=W;c.height=h;c.getContext('2d').drawImage(bmp,0,cuts[i]/s,bmp.width,h/s,0,0,W,h);return c}};
+}
+// 글자 정리: 상태표시줄·기호만 있는 줄은 빼고, 한 문단 안의 줄바꿈은 이어 붙임
+function tidyOcr(t){
+  return t.split(/\n\s*\n/).map(p=>p.split('\n').map(l=>l.trim()).filter(l=>{
+    const letters=(l.match(/[가-힣A-Za-z0-9]/g)||[]).length;
+    const words=(l.match(/[가-힣A-Za-z]/g)||[]).length; // 숫자만 있는 줄(시계·배터리)은 빼기
+    return words>=2&&letters/l.replace(/\s/g,'').length>=0.5;
+  }).join(' ')).filter(Boolean).join('\n\n');
+}
+async function readPhotos(files){
+  if(ocrBusy||!files.length) return;
+  ocrBusy=true;ocrCancel=false;stop();tab('photo');
+  $('ocrBar').hidden=false;$('ocrStop').hidden=false;$('ocrFill').style.width='0';
+  const parts=[];let total=0,done=0;
+  const show=(p,label)=>{$('ocrFill').style.width=Math.round(p*100)+'%';msg(label)};
+  try{
+    show(0,'글자 읽을 준비 중이에요…');
+    const cutsList=[];for(const f of files){const c=await cutImage(f);cutsList.push(c);total+=c.n}
+    ocrOnProgress=m=>{
+      if(/loading|initializ/i.test(m.status)) show(0,'한글 글자 자료 받는 중… '+Math.round((m.progress||0)*100)+'%');
+      else if(m.status==='recognizing text') show((done+(m.progress||0))/total,'사진 속 글자 읽는 중… '+Math.round((done+(m.progress||0))/total*100)+'%');
+    };
+    const w=await getWorker();
+    for(const c of cutsList){
+      const lines=[];
+      for(let i=0;i<c.n;i++){
+        if(ocrCancel) throw new Error('stopped');
+        const {data}=await w.recognize(c.piece(i));
+        lines.push(data.text);done++;
+      }
+      parts.push(tidyOcr(lines.join('\n\n')));
+    }
+    const text=parts.filter(Boolean).join('\n\n');
+    if(!takeText(text,'사진 속 글자를 읽었어요. 틀린 글자는 텍스트 칸에서 고칠 수 있어요.')) msg('사진에서 글자를 찾지 못했어요.',true);
+  }catch(err){
+    if(err.message==='stopped'){const t=parts.filter(Boolean).join('\n\n');if(!takeText(t,'여기까지 읽었어요.'))msg('그만했어요.')}
+    else msg('사진을 읽지 못했어요 ('+err.message+'). 인터넷 연결을 확인하고 다시 해 주세요.',true);
+  }finally{ocrBusy=false;ocrOnProgress=null;$('ocrBar').hidden=true;$('ocrStop').hidden=true}
+}
+$('photo').addEventListener('change',()=>{const fs=[...$('photo').files];$('photo').value='';readPhotos(fs)});
+$('ocrStop').onclick=()=>{ocrCancel=true;msg('멈추는 중이에요…')};
+
 // 공유로 들어온 것 처리
 async function takeShared(){
   const q=new URLSearchParams(location.search);
   let d={title:q.get('title')||'',text:q.get('text')||'',url:q.get('url')||'',fileText:''};
   if(q.get('shared')){ // 다른 앱의 공유 버튼 → 서비스 워커가 맡겨 둔 것 꺼내기
-    try{const c=await caches.open('reader-share');const r=await c.match('shared');if(r){d=await r.json();await c.delete('shared')}}catch{}
+    try{const c=await caches.open('reader-share');const r=await c.match('shared');if(r){d=await r.json();await c.delete('shared')}
+      if(d.image){const ir=await c.match('shared-image');await c.delete('shared-image');if(ir){history.replaceState(null,'',location.pathname);readPhotos([await ir.blob()]);return true}}
+    }catch{}
   }
   if(location.search) history.replaceState(null,'',location.pathname); // 새로고침해도 다시 가져오지 않게
   if(d.fileText) return takeText(d.fileText);
