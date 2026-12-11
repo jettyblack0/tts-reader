@@ -185,27 +185,40 @@ function speakNext(){
   const v=voices.find(v=>v.voiceURI===$('voice').value);
   if(v){u.voice=v;u.lang=v.lang}else u.lang='ko-KR';
   u.rate=+$('rate').value;u.pitch=+$('pitch').value;
-  u.onend=()=>{if(state==='playing'&&u===cur){idx++;speakNext()}};
-  u.onerror=e=>{if(e.error!=='interrupted'&&e.error!=='canceled'){msg('읽는 중 문제가 생겼어요: '+e.error,true);setState('idle')}};
-  cur=u;synth.speak(u);
+  // 문장이 끝나면 다음 문장으로. 휴대폰은 "끝났다" 신호를 빼먹을 때가 있어 아래 감시로도 넘김
+  u.finish=()=>{if(u.done)return;u.done=true;if(state==='playing'&&u===cur){idx++;speakNext()}};
+  u.onend=u.finish;
+  u.onerror=e=>{
+    if(u!==cur) return;
+    if(e.error==='interrupted'||e.error==='canceled'){return}
+    msg('읽는 중 문제가 생겼어요: '+e.error,true);setState('idle');
+  };
+  u.t0=Date.now();cur=u;synth.speak(u);
 }
 let cur=null;
+
+// 감시: 읽는 중인데 휴대폰이 말을 멈췄으면(신호 누락) 다음 문장으로 넘김
+setInterval(()=>{
+  const quiet=state==='playing'&&cur&&!cur.done&&!synth.speaking&&!synth.pending&&Date.now()-cur.t0>1500;
+  if(quiet&&cur.quiet) cur.finish(); // 두 번 연속 조용할 때만 (잘못 넘기지 않게)
+  if(cur) cur.quiet=quiet;
+},700);
 
 function play(from){
   if(!synth){msg('이 브라우저는 음성 읽기를 지원하지 않아요. 크롬이나 엣지를 써 주세요.',true);return}
   if(!$('pText').hidden){const t=$('txt').value.trim();if(!t){msg('읽을 글을 먼저 넣어 주세요.',true);return}if(t!==loaded){loaded=t;load(t)}}
   if(!sents.length){msg('읽을 글이 없어요.',true);return}
   msg('');
-  if(state==='paused'&&from==null){synth.resume();setState('playing');
-    // 일부 브라우저는 resume이 안 먹어서 현재 문장부터 다시
-    setTimeout(()=>{if(state==='playing'&&!synth.speaking){speakNext()}},300);return}
-  synth.cancel();
   if(from!=null) idx=from;
-  setState('playing');speakNext();
+  cur=null;synth.cancel();setState('playing');
+  // 멈춤 직후 바로 말하면 휴대폰이 새 문장까지 끊는 경우가 있어 잠깐 쉬고 시작
+  setTimeout(speakNext,isAndroid?250:0);
 }
 let loaded='';
+const isAndroid=/Android/i.test(navigator.userAgent);
 
-function pause(){synth.pause();setState('paused')}
+// 일시정지: 휴대폰에서는 "잠깐 멈춤"이 제대로 안 돼서, 멈췄다가 그 문장부터 다시 읽음
+function pause(){cur=null;synth.cancel();setState('paused')}
 function stop(){cur=null;synth&&synth.cancel();setState('idle');idx=0;prog();document.querySelectorAll('.s.on').forEach(e=>e.classList.remove('on'))}
 
 $('play').onclick=()=>state==='playing'?pause():play();
@@ -308,7 +321,8 @@ document.addEventListener('keydown',e=>{
 });
 
 // 크롬은 15초 넘게 말하면 멈추는 버그가 있어 주기적으로 깨움
-setInterval(()=>{if(state==='playing'&&synth.speaking&&!synth.paused){synth.pause();synth.resume()}},10000);
+// (컴퓨터 크롬 전용. 휴대폰에서 하면 오히려 읽기가 멈춤)
+if(!isAndroid) setInterval(()=>{if(state==='playing'&&synth.speaking&&!synth.paused){synth.pause();synth.resume()}},10000);
 
 // 카톡 대화 내보내기 파일을 "이름: 말" 줄로 정리 (날짜·시간·사진 같은 줄은 뺌)
 const KDATE=/^\d{4}(년\s*\d{1,2}월\s*\d{1,2}일|\.\s*\d{1,2}\.\s*\d{1,2}\.?)/;
