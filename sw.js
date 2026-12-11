@@ -1,7 +1,7 @@
-// 홈 화면 설치용 서비스 워커
+﻿// 홈 화면 설치용 서비스 워커
 // - 앱 파일을 저장해 두고, 인터넷이 되면 항상 새 버전을 먼저 받음
 // - 다른 앱의 공유(주소, 글, 카톡 대화 파일, 사진)를 받아 앱에 넘김
-const CACHE = 'reader-v3';
+const CACHE = 'reader-v4';
 const SHARE = 'reader-share';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
